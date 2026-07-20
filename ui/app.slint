@@ -1,0 +1,426 @@
+import { ScrollView, CheckBox } from "std-widgets.slint";
+
+// ---- Palette (ricalca il mockup approvato) ----
+global Pal {
+    out property <color> accent: #2b58ff;
+    out property <color> accent-pressed: #244fe0;
+    out property <color> field-bg: #f4f6fb;
+    out property <color> field-border: #d9dfec;
+    out property <color> ink: #1f2430;
+    out property <color> label: #6b7280;
+    out property <color> placeholder: #9aa3b2;
+    out property <color> sec-bg: #eef1f8;
+    out property <color> sec-bg-pressed: #e0e5f0;
+    out property <color> sec-ink: #33405c;
+    out property <color> col-header: #7a8398;
+    out property <color> imp-bg: #e5edff;
+    out property <color> imp-ink: #2b58ff;
+    out property <color> man-bg: #e4f5e8;
+    out property <color> man-ink: #2f8f46;
+    out property <color> row-line: #eef1f6;
+}
+
+export struct MarkerField {
+    name: string,
+    value: string,
+}
+
+export struct ResultRow {
+    name: string,
+    badge: string,     // "IMP" | "MAN"
+    manual: bool,      // colore badge
+    cells: [string],   // 11 valori marcatore
+}
+
+// ---- Bottone a pillola (primario blu / secondario chiaro) ----
+component PillButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    callback clicked;
+
+    height: 36px;
+    border-radius: 8px;
+    background: root.primary
+        ? (touch.pressed ? Pal.accent-pressed : Pal.accent)
+        : (touch.pressed ? Pal.sec-bg-pressed : Pal.sec-bg);
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        Text {
+            text: root.text;
+            color: root.primary ? white : Pal.sec-ink;
+            vertical-alignment: center;
+            font-size: 13px;
+            font-weight: 600;
+        }
+    }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+// ---- Casella marcatore: etichetta sopra + input chiaro arrotondato ----
+component MarkerBox {
+    in property <string> label;
+    in property <string> value;
+    callback edited(string);
+
+    VerticalLayout {
+        alignment: start;
+        spacing: 3px;
+        Text {
+            text: root.label;
+            color: Pal.label;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        Rectangle {
+            height: 36px;
+            background: Pal.field-bg;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: ti.has-focus ? Pal.accent : Pal.field-border;
+
+            if ti.text == "" : Text {
+                x: 12px;
+                text: "es. 212-212";
+                color: Pal.placeholder;
+                vertical-alignment: center;
+                font-size: 13px;
+            }
+            ti := TextInput {
+                x: 12px;
+                width: parent.width - 24px;
+                height: 100%;
+                vertical-alignment: center;
+                color: Pal.ink;
+                font-size: 13px;
+                single-line: true;
+                text: root.value;
+                edited => { root.edited(self.text); }
+            }
+        }
+    }
+}
+
+// ---- Griglia 3 colonne dei marcatori (indici fissi 0..10) ----
+component MarkerGrid {
+    in property <[MarkerField]> markers;
+    callback marker-edited(int, string);
+
+    GridLayout {
+        spacing: 14px;
+        Row {
+            MarkerBox { label: root.markers[0].name; value: root.markers[0].value; edited(t) => { root.marker-edited(0, t); } }
+            MarkerBox { label: root.markers[1].name; value: root.markers[1].value; edited(t) => { root.marker-edited(1, t); } }
+            MarkerBox { label: root.markers[2].name; value: root.markers[2].value; edited(t) => { root.marker-edited(2, t); } }
+        }
+        Row {
+            MarkerBox { label: root.markers[3].name; value: root.markers[3].value; edited(t) => { root.marker-edited(3, t); } }
+            MarkerBox { label: root.markers[4].name; value: root.markers[4].value; edited(t) => { root.marker-edited(4, t); } }
+            MarkerBox { label: root.markers[5].name; value: root.markers[5].value; edited(t) => { root.marker-edited(5, t); } }
+        }
+        Row {
+            MarkerBox { label: root.markers[6].name; value: root.markers[6].value; edited(t) => { root.marker-edited(6, t); } }
+            MarkerBox { label: root.markers[7].name; value: root.markers[7].value; edited(t) => { root.marker-edited(7, t); } }
+            MarkerBox { label: root.markers[8].name; value: root.markers[8].value; edited(t) => { root.marker-edited(8, t); } }
+        }
+        Row {
+            MarkerBox { label: root.markers[9].name; value: root.markers[9].value; edited(t) => { root.marker-edited(9, t); } }
+            MarkerBox { label: root.markers[10].name; value: root.markers[10].value; edited(t) => { root.marker-edited(10, t); } }
+            Rectangle { } // cella vuota per completare la riga
+        }
+    }
+}
+
+component SectionLabel inherits Text {
+    color: Pal.label;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+export component AppWindow inherits Window {
+    title: "OliDex";
+    background: white;
+    preferred-width: 840px;
+    preferred-height: 780px;
+    min-width: 720px;
+    min-height: 560px;
+
+    in property <[MarkerField]> markers;
+    in property <[ResultRow]> results;
+    in property <int> result-count;
+    in property <string> status-text;
+    in-out property <bool> replace-imported;
+
+    callback marker-edited(int, string);
+    callback search();
+    callback clear-fields();
+    callback import-excel();
+    callback create-new();
+    callback about();
+
+    property <length> col-name: 160px;
+    property <length> col-orig: 72px;
+    property <length> col-marker: 84px;
+    property <length> table-width: root.col-name + root.col-orig + 11 * root.col-marker;
+
+    VerticalLayout {
+        padding: 18px;
+        spacing: 14px;
+
+        // --- barra strumenti ---
+        HorizontalLayout {
+            spacing: 12px;
+            PillButton { text: "Importa Excel…"; clicked => { root.import-excel(); } }
+            VerticalLayout {
+                alignment: center;
+                CheckBox {
+                    text: "Sostituisci importate";
+                    checked <=> root.replace-imported;
+                }
+            }
+            PillButton { text: "+ Crea Nuovo"; primary: true; clicked => { root.create-new(); } }
+            Rectangle { horizontal-stretch: 1; } // spinge "Info" a destra
+            PillButton { text: "Info"; clicked => { root.about(); } }
+        }
+
+        // --- marcatori ---
+        SectionLabel { text: "MARCATORI"; }
+        MarkerGrid {
+            markers: root.markers;
+            marker-edited(i, t) => { root.marker-edited(i, t); }
+        }
+
+        // --- azioni ---
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            PillButton { text: "Cerca"; primary: true; clicked => { root.search(); } }
+            PillButton { text: "Pulisci"; clicked => { root.clear-fields(); } }
+            VerticalLayout {
+                alignment: center;
+                Text { text: root.status-text; color: Pal.label; font-size: 12px; }
+            }
+        }
+
+        // --- risultati ---
+        SectionLabel { text: "RISULTATI (\{root.result-count})"; }
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                width: root.table-width;
+
+                // intestazioni colonne
+                HorizontalLayout {
+                    height: 30px;
+                    Text { width: root.col-name; text: "Nome"; color: Pal.col-header; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    Text { width: root.col-orig; text: "Orig."; color: Pal.col-header; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    for m in root.markers : Text {
+                        width: root.col-marker;
+                        text: m.name;
+                        color: Pal.col-header;
+                        font-size: 11px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+
+                // righe
+                for row in root.results : Rectangle {
+                    height: 34px;
+                    Rectangle { // linea separatrice in basso
+                        y: parent.height - 1px;
+                        height: 1px;
+                        background: Pal.row-line;
+                    }
+                    HorizontalLayout {
+                        Text {
+                            width: root.col-name;
+                            text: row.name;
+                            color: Pal.ink;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                        }
+                        HorizontalLayout {
+                            width: root.col-orig;
+                            alignment: start;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 46px;
+                                    height: 18px;
+                                    border-radius: 5px;
+                                    background: row.manual ? Pal.man-bg : Pal.imp-bg;
+                                    Text {
+                                        text: row.badge;
+                                        color: row.manual ? Pal.man-ink : Pal.imp-ink;
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                        for c in row.cells : Text {
+                            width: root.col-marker;
+                            text: c;
+                            color: Pal.ink;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component NewVarietyDialog inherits Window {
+    title: "OliDex — Crea Nuova Varietà";
+    background: white;
+    preferred-width: 560px;
+    preferred-height: 420px;
+
+    in property <[MarkerField]> markers;
+    in-out property <string> variety-name;
+    in property <string> error-text;
+
+    callback marker-edited(int, string);
+    callback save();
+    callback cancel();
+
+    VerticalLayout {
+        padding: 18px;
+        spacing: 14px;
+
+        Text { text: "Nuova varietà (manuale)"; color: Pal.ink; font-size: 16px; font-weight: 700; }
+
+        VerticalLayout {
+            spacing: 4px;
+            SectionLabel { text: "NOME"; }
+            Rectangle {
+                height: 36px;
+                background: Pal.field-bg;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: nameinput.has-focus ? Pal.accent : Pal.field-border;
+                nameinput := TextInput {
+                    x: 12px;
+                    width: parent.width - 24px;
+                    height: 100%;
+                    vertical-alignment: center;
+                    color: Pal.ink;
+                    font-size: 13px;
+                    single-line: true;
+                    text <=> root.variety-name;
+                }
+            }
+        }
+
+        SectionLabel { text: "MARCATORI"; }
+        MarkerGrid {
+            markers: root.markers;
+            marker-edited(i, t) => { root.marker-edited(i, t); }
+        }
+
+        Text {
+            text: root.error-text;
+            color: #c0392b;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            alignment: end;
+            spacing: 10px;
+            PillButton { text: "Annulla"; clicked => { root.cancel(); } }
+            PillButton { text: "Salva"; primary: true; clicked => { root.save(); } }
+        }
+    }
+}
+
+export component AboutDialog inherits Window {
+    title: "OliDex — Informazioni";
+    background: white;
+    preferred-width: 470px;
+    preferred-height: 540px;
+
+    in property <string> version;
+    in property <string> commit;
+    in property <string> license;
+    in property <string> repo-url;
+    in property <int> variety-count;
+    in property <string> db-path;
+    callback dismiss();
+
+    VerticalLayout {
+        padding: 22px;
+        spacing: 12px;
+        alignment: start;
+
+        HorizontalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../assets/logo_full.png");
+                width: 260px;
+                height: 190px;
+                image-fit: contain;
+            }
+        }
+        Text { text: "OliDex"; color: Pal.ink; font-size: 22px; font-weight: 800; horizontal-alignment: center; }
+        Text {
+            text: "Identificazione di varietà di olivo tramite marcatori molecolari SSR";
+            color: Pal.label;
+            font-size: 12px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+
+        Rectangle { height: 1px; background: Pal.row-line; }
+
+        VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 10px;
+                Text { width: 96px; text: "Versione"; color: Pal.label; font-size: 12px; font-weight: 600; }
+                Text { text: "\{root.version} · commit \{root.commit}"; color: Pal.ink; font-size: 12px; horizontal-stretch: 1; }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                Text { width: 96px; text: "Autore"; color: Pal.label; font-size: 12px; font-weight: 600; }
+                Text { text: "Mauro Michelotti"; color: Pal.ink; font-size: 12px; horizontal-stretch: 1; }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                Text { width: 96px; text: "Licenza"; color: Pal.label; font-size: 12px; font-weight: 600; }
+                Text { text: root.license; color: Pal.ink; font-size: 12px; horizontal-stretch: 1; }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                Text { width: 96px; text: "Repository"; color: Pal.label; font-size: 12px; font-weight: 600; }
+                Text { text: root.repo-url; color: Pal.accent; font-size: 12px; horizontal-stretch: 1; wrap: word-wrap; }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                Text { width: 96px; text: "Varietà"; color: Pal.label; font-size: 12px; font-weight: 600; }
+                Text { text: "\{root.variety-count} in archivio"; color: Pal.ink; font-size: 12px; horizontal-stretch: 1; }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                Text { width: 96px; text: "Database"; color: Pal.label; font-size: 12px; font-weight: 600; }
+                Text { text: root.db-path; color: Pal.ink; font-size: 11px; horizontal-stretch: 1; wrap: word-wrap; }
+            }
+        }
+
+        Rectangle { vertical-stretch: 1; } // spinge il pulsante in basso
+
+        HorizontalLayout {
+            alignment: end;
+            PillButton { text: "Chiudi"; primary: true; clicked => { root.dismiss(); } }
+        }
+    }
+}

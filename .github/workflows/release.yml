@@ -1,0 +1,64 @@
+name: Release
+
+# Parte quando si pubblica un tag di versione, es. `v0.1.0`.
+# Compila i binari per Linux e Windows e li allega a una GitHub Release,
+# che diventa l'area da cui gli utenti scaricano l'eseguibile pronto.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write # necessario per creare la Release e caricare gli asset
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            bin: olidex
+            asset: olidex-x86_64-linux.tar.gz
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bin: olidex.exe
+            asset: olidex-x86_64-windows.zip
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installa toolchain stable
+        run: rustup toolchain install stable --profile minimal
+
+      - name: Dipendenze di sistema (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libfontconfig-dev libxkbcommon-dev libwayland-dev
+
+      - name: Build release
+        run: cargo build --release --features gui
+
+      - name: Pacchetto (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          tar -czvf "${{ matrix.asset }}" -C target/release "${{ matrix.bin }}"
+
+      - name: Pacchetto (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "target/release/${{ matrix.bin }}" -DestinationPath "${{ matrix.asset }}"
+
+      - name: Allega alla Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.asset }}
+          fail_on_unmatched_files: true
+          generate_release_notes: true

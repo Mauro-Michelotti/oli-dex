@@ -1,0 +1,38 @@
+[package]
+name = "olidex"
+version = "0.1.0"
+edition = "2021"
+description = "Identificazione di varietà di olivo tramite marcatori molecolari SSR"
+authors = ["Mauro Michelotti"]
+license = "GPL-3.0-only"
+repository = "https://github.com/Mauro-Michelotti/oli-dex"
+homepage = "https://github.com/Mauro-Michelotti/oli-dex"
+readme = "README.md"
+keywords = ["olivo", "ssr", "marcatori", "genetica", "slint"]
+categories = ["science", "gui"]
+
+# La logica di dominio vive nella libreria `olidex` (nessuna dipendenza GUI,
+# quindi testabile con `cargo test --no-default-features`). Il binario aggiunge
+# l'interfaccia Slint dietro la feature `gui` (attiva di default).
+[lib]
+name = "olidex"
+path = "src/lib.rs"
+
+[[bin]]
+name = "olidex"
+path = "src/main.rs"
+
+[features]
+default = ["gui"]
+gui = ["dep:slint", "dep:rfd", "dep:dirs"]
+
+[dependencies]
+anyhow = "1"
+rusqlite = { version = "0.32", features = ["bundled"] } # SQLite compilato nel binario
+calamine = "0.26"                                        # lettura Excel, pure-Rust
+slint = { version = "1", optional = true }
+rfd = { version = "0.15", optional = true }              # file picker nativo
+dirs = { version = "5", optional = true }                # cartella dati utente
+
+[build-dependencies]
+slint-build = "1"

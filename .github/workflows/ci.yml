@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+# Annulla run precedenti sullo stesso ref quando ne parte una nuova.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Logica di dominio: nessuna dipendenza di sistema (solo un compilatore C per
+  # SQLite `bundled`). Questo è il cancello che deve restare sempre verde.
+  test:
+    name: Test + lint (dominio)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installa toolchain stable
+        run: rustup toolchain install stable --profile minimal --component rustfmt clippy
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      - name: Formattazione
+        run: cargo fmt --all -- --check
+
+      - name: Clippy (informativo)
+        run: cargo clippy --no-default-features
+
+      - name: Test
+        run: cargo test --no-default-features
+
+  # Verifica che la GUI Slint compili su entrambe le piattaforme di rilascio.
+  build-gui:
+    name: Build GUI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installa toolchain stable
+        run: rustup toolchain install stable --profile minimal
+
+      - name: Dipendenze di sistema (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libfontconfig-dev libxkbcommon-dev libwayland-dev
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-gui-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-gui-
+
+      - name: Build (feature gui)
+        run: cargo build --features gui

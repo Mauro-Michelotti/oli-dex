@@ -1,0 +1,17 @@
+# Artefatti di build
+/target
+
+# Database locale (dati utente e righe demo, non vanno versionati)
+*.db
+*.db-journal
+
+# Documenti di sviluppo interni (non pubblicati)
+/CLAUDE.md
+/claude/
+
+# Editor / sistema operativo
+*.swp
+*~
+.DS_Store
+.idea/
+.vscode/
